@@ -109,20 +109,6 @@
     <i class="fa fa-spinner fa-spin"></i>
   </div>
 
-  <!-- ✅ API Loading Overlay -->
-  <div id="api-loading-overlay" style="
-    position: fixed; inset: 0; z-index: 99999;
-    display: none; align-items: center; justify-content: center;
-    background: rgba(0,0,0,0.92); backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    color: #fff; text-align: center; flex-direction: column; gap: 18px;
-    padding: 20px;
-  ">
-    <i class="fa fa-spinner fa-spin" style="font-size: 48px; color: #e50914;"></i>
-    <div id="api-loading-text" style="font-size: 16px; font-weight: 600;">Preparing your stream...</div>
-    <div id="api-loading-subtext" style="font-size: 13px; color: #888;">Connecting to server</div>
-  </div>
-
   <div class="details-page-header" id="details-page-header" style="display:none;">
     <button class="back-btn" onclick="goBack()">
       <i class="fa fa-arrow-left"></i> Back
@@ -178,13 +164,6 @@
     const IMG_URL = 'https://image.tmdb.org/t/p/original';
     const IMG_W500 = 'https://image.tmdb.org/t/p/w500';
     const IMG_PROFILE = 'https://image.tmdb.org/t/p/w185';
-
-    // ============================================================
-    // ✅ STREAM API CONFIG — PALITAN ITO NG ACTUAL API MO
-    // ============================================================
-    const STREAM_API_URL = 'https://xl.gl/api'; // 👈 PALITAN
-    const STREAM_API_KEY = 'bf6d28e664692deb0a01040300baf3b621126122';                 // 👈 PALITAN
-    const STREAM_API_METHOD = 'POST';                           // 'POST' or 'GET'
 
     const EPISODE_PROGRESS_KEY = 'mobiflix_episode_progress';
     const WATCHLIST_KEY = 'mobiflix_watchlist';
@@ -356,90 +335,9 @@
     }
 
     // ============================================================
-    // ✅ API LOADING HELPERS
+    // ✅ PLAY NOW — deretso na agad sa player.html
     // ============================================================
-    function showApiLoading(text, subtext) {
-      const overlay = document.getElementById('api-loading-overlay');
-      if (overlay) {
-        document.getElementById('api-loading-text').textContent = text || 'Preparing your stream...';
-        document.getElementById('api-loading-subtext').textContent = subtext || 'Connecting to server';
-        overlay.style.display = 'flex';
-      }
-    }
-
-    function hideApiLoading() {
-      const overlay = document.getElementById('api-loading-overlay');
-      if (overlay) overlay.style.display = 'none';
-    }
-
-    // ============================================================
-    // ✅ RESOLVE STREAM VIA API
-    //    params: { type, id, season?, episode? }
-    //    returns: { stream_url, subtitles?, ... }
-    // ============================================================
-    async function resolveStreamUrl(params) {
-      const headers = { 'Content-Type': 'application/json' };
-      if (STREAM_API_KEY) headers['Authorization'] = `Bearer ${STREAM_API_KEY}`;
-
-      let res;
-      if (STREAM_API_METHOD === 'GET') {
-        const qs = new URLSearchParams(params).toString();
-        res = await fetch(`${STREAM_API_URL}?${qs}`, {
-          method: 'GET',
-          headers: headers
-        });
-      } else {
-        res = await fetch(STREAM_API_URL, {
-          method: 'POST',
-          headers: headers,
-          body: JSON.stringify(params)
-        });
-      }
-
-      if (!res.ok) {
-        throw new Error(`API error: ${res.status} ${res.statusText}`);
-      }
-
-      const data = await res.json();
-
-      // ✅ I-adjust ang field names base sa actual response ng API mo
-      const streamUrl = data.stream_url || data.streamUrl || data.url || data.link;
-      if (!streamUrl) {
-        throw new Error('No stream URL returned from API');
-      }
-
-      return {
-        stream_url: streamUrl,
-        subtitles: data.subtitles || data.subs || [],
-        raw: data
-      };
-    }
-
-    // ============================================================
-    // ✅ BUILD PLAYER URL
-    // ============================================================
-    function buildPlayerUrl(baseParams, resolved) {
-      const url = new URL('player.html', window.location.href);
-      Object.keys(baseParams).forEach(function(k) {
-        if (baseParams[k] !== undefined && baseParams[k] !== null) {
-          url.searchParams.set(k, baseParams[k]);
-        }
-      });
-      url.searchParams.set('stream', resolved.stream_url);
-
-      if (resolved.subtitles && resolved.subtitles.length > 0) {
-        try {
-          url.searchParams.set('subs', JSON.stringify(resolved.subtitles));
-        } catch (e) { /* ignore */ }
-      }
-
-      return url.toString();
-    }
-
-    // ============================================================
-    // ✅ PLAY NOW — dadaan muna sa API bago pumunta sa player
-    // ============================================================
-    async function playNow() {
+    function playNow() {
       if (!currentItem) {
         console.warn('[MobiFlix] currentItem is null');
         return;
@@ -449,59 +347,28 @@
       const title = currentItem.title || currentItem.name || 'MobiFlix';
       const year = (currentItem.release_date || currentItem.first_air_date || '').slice(0, 4);
 
-      const apiParams = isMovie
-        ? { type: 'movie', id: currentItem.id }
-        : { type: 'tv', id: currentItem.id, season: 1, episode: 1 };
-
-      showApiLoading(`Preparing "${title}"...`, 'Resolving stream source');
-
-      try {
-        const resolved = await resolveStreamUrl(apiParams);
-        console.log('[MobiFlix] API resolved (playNow):', resolved);
-
-        let baseParams;
-        if (isMovie) {
-          baseParams = {
-            type: 'movie',
-            id: currentItem.id,
-            title: title,
-            year: year
-          };
-        } else {
-          baseParams = {
-            type: 'tv',
-            id: currentItem.id,
-            season: 1,
-            episode: 1,
-            title: title
-          };
-        }
-
-        const url = buildPlayerUrl(baseParams, resolved);
-        console.log('[MobiFlix] playNow → Opening player.html:', url);
-
-        document.getElementById('api-loading-subtext').textContent = 'Opening player...';
-
-        if (screen.orientation && screen.orientation.lock) {
-          screen.orientation.lock('landscape').catch(function() {});
-        }
-
-        window.location.href = url;
-
-      } catch (err) {
-        console.error('[MobiFlix] API error (playNow):', err);
-        hideApiLoading();
-        alert('⚠️ Could not load stream.\n\n' + (err.message || 'Please try again later.'));
+      let url;
+      if (isMovie) {
+        url = `player.html?type=movie&id=${currentItem.id}&title=${encodeURIComponent(title)}&year=${year}`;
+      } else {
+        url = `player.html?type=tv&id=${currentItem.id}&title=${encodeURIComponent(title)}`;
       }
+
+      console.log('[MobiFlix] playNow → Opening player.html:', url);
+
+      if (screen.orientation && screen.orientation.lock) {
+        screen.orientation.lock('landscape').catch(function() {});
+      }
+      window.location.href = url;
     }
 
     // ============================================================
-    // ✅ PLAY EPISODE — dadaan muna sa API bago pumunta sa player
+    // ✅ PLAY EPISODE — deretso na agad sa player.html
     // ============================================================
-    async function playEpisode(tvId, seasonNumber, episodeNumber) {
+    function playEpisode(tvId, seasonNumber, episodeNumber) {
       markEpisodeWatched(tvId, seasonNumber, episodeNumber);
 
-      // ✅ I-update agad ang UI (watched checkmark)
+      // ✅ I-update agad ang UI (watched checkmark) bago lumipat ng page
       const allEpisodes = document.querySelectorAll('.episode-item');
       allEpisodes.forEach(function(el) {
         const numEl = el.querySelector('.episode-number');
@@ -512,43 +379,14 @@
       });
 
       const title = currentItem ? (currentItem.title || currentItem.name) : 'TV Show';
-      const epLabel = `S${seasonNumber}E${episodeNumber}`;
+      const url = `player.html?type=tv&id=${tvId}&season=${seasonNumber}&episode=${episodeNumber}&title=${encodeURIComponent(title)}`;
 
-      showApiLoading(`Preparing ${title}`, `Resolving ${epLabel}...`);
+      console.log('[MobiFlix] playEpisode → Opening player.html:', url);
 
-      try {
-        const resolved = await resolveStreamUrl({
-          type: 'tv',
-          id: tvId,
-          season: seasonNumber,
-          episode: episodeNumber
-        });
-
-        console.log('[MobiFlix] API resolved (playEpisode):', resolved);
-
-        const url = buildPlayerUrl({
-          type: 'tv',
-          id: tvId,
-          season: seasonNumber,
-          episode: episodeNumber,
-          title: title
-        }, resolved);
-
-        console.log('[MobiFlix] playEpisode → Opening player.html:', url);
-
-        document.getElementById('api-loading-subtext').textContent = 'Opening player...';
-
-        if (screen.orientation && screen.orientation.lock) {
-          screen.orientation.lock('landscape').catch(function() {});
-        }
-
-        window.location.href = url;
-
-      } catch (err) {
-        console.error('[MobiFlix] API error (playEpisode):', err);
-        hideApiLoading();
-        alert('⚠️ Could not load episode.\n\n' + (err.message || 'Please try again later.'));
+      if (screen.orientation && screen.orientation.lock) {
+        screen.orientation.lock('landscape').catch(function() {});
       }
+      window.location.href = url;
     }
 
     function playTrailer() {
